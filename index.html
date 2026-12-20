@@ -1,0 +1,535 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>School Substitution & Combined-Class Timetable Manager</title>
+<!-- SheetJS for real Excel (.xlsx) export & upload -->
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<!-- jsPDF & AutoTable for PDF export -->
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+  :root {
+    --primary: #1e3a8a;
+    --primary-light: #3b82f6;
+    --accent: #0f766e;
+    --bg: #f1f5f9;
+    --card: #ffffff;
+    --text: #0f172a;
+    --muted: #64748b;
+    --border: #cbd5e1;
+    --danger: #dc2626;
+    --warn: #d97706;
+    --success: #16a34a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    margin: 0;
+    padding: 0;
+  }
+  header {
+    background: linear-gradient(135deg, #1e3a8a 0%, #0f172a 100%);
+    color: #fff;
+    padding: 1rem 2rem;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 1rem;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+  }
+  header h1 { margin: 0; font-size: 1.35rem; }
+  header p { margin: 0.2rem 0 0; font-size: 0.85rem; color: #cbd5e1; }
+  .header-controls { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; }
+  .header-controls input, .header-controls select {
+    padding: 0.45rem 0.7rem;
+    border-radius: 6px;
+    border: 1px solid #475569;
+    background: #1e293b;
+    color: #fff;
+    font-size: 0.9rem;
+  }
+  nav.tabs {
+    background: #fff;
+    border-bottom: 2px solid var(--border);
+    display: flex;
+    overflow-x: auto;
+    padding: 0 1.5rem;
+    gap: 0.5rem;
+  }
+  nav.tabs button {
+    padding: 0.9rem 1.25rem;
+    border: none;
+    background: transparent;
+    font-weight: 600;
+    color: var(--muted);
+    cursor: pointer;
+    border-bottom: 3px solid transparent;
+    white-space: nowrap;
+    font-size: 0.92rem;
+  }
+  nav.tabs button.active {
+    color: var(--primary);
+    border-bottom-color: var(--primary);
+  }
+  .container {
+    max-width: 1400px;
+    margin: 1.5rem auto;
+    padding: 0 1.5rem;
+  }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+  .card {
+    background: var(--card);
+    border-radius: 10px;
+    padding: 1.25rem;
+    margin-bottom: 1.25rem;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.06);
+    border: 1px solid #e2e8f0;
+  }
+  .card h2 {
+    margin: 0 0 0.85rem;
+    font-size: 1.1rem;
+    color: var(--primary);
+    border-bottom: 1px solid #e2e8f0;
+    padding-bottom: 0.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.25rem; }
+  .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1rem; }
+  .form-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; margin-bottom: 0.75rem; }
+  .form-group { display: flex; flex-direction: column; gap: 0.3rem; }
+  .form-group label { font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+  input[type="text"], input[type="number"], input[type="date"], select {
+    padding: 0.5rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 0.9rem;
+    background: #fff;
+  }
+  .btn {
+    padding: 0.55rem 1rem;
+    border: none;
+    border-radius: 6px;
+    font-weight: 600;
+    cursor: pointer;
+    font-size: 0.88rem;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    transition: opacity 0.15s;
+  }
+  .btn:hover { opacity: 0.9; }
+  .btn-primary { background: var(--primary); color: #fff; }
+  .btn-accent { background: var(--accent); color: #fff; }
+  .btn-success { background: var(--success); color: #fff; }
+  .btn-danger { background: var(--danger); color: #fff; }
+  .btn-warn { background: var(--warn); color: #fff; }
+  .btn-outline { background: #fff; color: var(--text); border: 1px solid var(--border); }
+  .btn-sm { padding: 0.3rem 0.6rem; font-size: 0.8rem; }
+
+  .pill-pool { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.75rem 0; }
+  .class-pill {
+    padding: 0.4rem 0.8rem;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: #f8fafc;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.85rem;
+    user-select: none;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+  }
+  .class-pill.selected {
+    background: var(--primary);
+    color: #fff;
+    border-color: var(--primary);
+  }
+  .class-pill .del-x {
+    color: var(--danger);
+    font-weight: bold;
+    margin-left: 4px;
+    padding: 0 3px;
+    border-radius: 50%;
+  }
+  .class-pill.selected .del-x { color: #fecaca; }
+
+  .set-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    background: #eff6ff;
+    border: 1px solid #93c5fd;
+    color: #1e3a8a;
+    padding: 0.45rem 0.85rem;
+    border-radius: 8px;
+    font-weight: 700;
+    margin: 0.3rem;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.86rem;
+  }
+  th, td {
+    border: 1px solid var(--border);
+    padding: 0.5rem 0.65rem;
+    text-align: left;
+  }
+  th {
+    background: #f8fafc;
+    font-weight: 700;
+    color: #1e293b;
+  }
+  tr:nth-child(even) td { background: #fcfcfd; }
+  .badge {
+    padding: 0.15rem 0.5rem;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 700;
+    text-transform: uppercase;
+  }
+  .badge-present { background: #dcfce7; color: #166534; }
+  .badge-absent { background: #fee2e2; color: #991b1b; }
+  .badge-half { background: #fef3c7; color: #92400e; }
+  .badge-partial { background: #e0e7ff; color: #3730a3; }
+  .badge-special { background: #fae8ff; color: #86198f; }
+
+  .period-checks { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+  .period-checks label {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    background: #f1f5f9;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    cursor: pointer;
+    border: 1px solid #cbd5e1;
+  }
+  .recess-sep { border-right: 3px solid #f59e0b !important; }
+  .summary-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    background: #eff6ff;
+    padding: 0.85rem 1rem;
+    border-radius: 8px;
+    border: 1px solid #bfdbfe;
+    margin-bottom: 1rem;
+  }
+  .stat-box {
+    background: #fff;
+    padding: 0.5rem 0.9rem;
+    border-radius: 6px;
+    border: 1px solid #dbeafe;
+  }
+  .stat-box span { display: block; font-size: 0.75rem; color: var(--muted); }
+  .stat-box strong { font-size: 1.1rem; color: var(--primary); }
+  .match-tag {
+    display: inline-block;
+    background: #dcfce7;
+    color: #166534;
+    font-size: 0.7rem;
+    padding: 1px 4px;
+    border-radius: 3px;
+    margin-left: 4px;
+  }
+
+  @media print {
+    header, nav.tabs, .no-print { display: none !important; }
+    .container { max-width: 100%; margin: 0; padding: 0; }
+    .tab-panel { display: none !important; }
+    #tab-timetable { display: block !important; }
+    .card { box-shadow: none; border: none; padding: 0; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <h1>Smart Substitution & Combined-Class Timetable</h1>
+    <p>Persistent Staff & Class Storage • Fair Half-Day Workload Balancing • Set Priority Allocation</p>
+  </div>
+  <div class="header-controls">
+    <label style="font-size:0.82rem;">Date:</label>
+    <input type="date" id="scheduleDate">
+    <label style="font-size:0.82rem;">Day:</label>
+    <select id="daySelect">
+      <option value="1">Day 1 (Monday)</option>
+      <option value="2">Day 2 (Tuesday)</option>
+      <option value="3">Day 3 (Wednesday)</option>
+      <option value="4">Day 4 (Thursday)</option>
+      <option value="5">Day 5 (Friday)</option>
+      <option value="6">Day 6 (Saturday)</option>
+    </select>
+  </div>
+</header>
+
+<nav class="tabs">
+  <button class="active" onclick="switchTab('tab-classes', this)">1. Classes & Sets</button>
+  <button onclick="switchTab('tab-attendance', this)">2. Attendance & Leave Rules</button>
+  <button onclick="switchTab('tab-timetable', this)">3. Generated 8-Period Timetable & Export</button>
+  <button onclick="switchTab('tab-teachers', this)">4. Teachers & Excel Data (Saved)</button>
+</nav>
+
+<div class="container">
+
+  <!-- TAB 1: CLASSES & SETS -->
+  <div id="tab-classes" class="tab-panel active">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Pool of Classes (Add / Delete / Select for Set)</h2>
+        <div class="form-row">
+          <div class="form-group">
+            <label>New Class Name (e.g., VI E, IX E)</label>
+            <input type="text" id="newClassName" placeholder="Enter class name...">
+          </div>
+          <button class="btn btn-primary" onclick="addClass()">+ Add Class</button>
+        </div>
+        <p style="font-size:0.82rem; color:var(--muted); margin:0.4rem 0;">
+          Click classes below to select them, then press <strong>Create Class Set</strong> to join them (e.g., <code>VI A + VI B + VI C</code>). Click <strong>&times;</strong> to delete a class.
+        </p>
+        <div id="classPoolContainer" class="pill-pool"></div>
+        <div class="form-row" style="margin-top:1rem;">
+          <button class="btn btn-accent" onclick="createClassSet()">Create Set from Selected Classes</button>
+          <button class="btn btn-outline" onclick="createIndividualSetsForAll()">Auto-Create Single Sets for Remaining Classes</button>
+          <button class="btn btn-outline" onclick="clearSelectedPills()">Clear Selection</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>
+          <span>Active Class Sets (8-Period Timetable Rows)</span>
+          <button class="btn btn-danger btn-sm" onclick="clearAllSets()">Clear All Sets</button>
+        </h2>
+        <p style="font-size:0.82rem; color:var(--muted);">
+          Each set below will be assigned teachers across all 8 periods (Periods 1–4 Before Recess | Periods 5–8 After Recess).
+        </p>
+        <div id="activeSetsContainer"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 2: ATTENDANCE & LEAVE -->
+  <div id="tab-attendance" class="tab-panel">
+    <div class="card">
+      <h2>
+        <span>Select Absent / Half-Day / Partial-Absent Teachers</span>
+        <div style="display:flex; gap:0.5rem;">
+          <input type="text" id="attendanceSearch" placeholder="Filter teacher..." oninput="renderAttendanceTable()">
+          <button class="btn btn-outline btn-sm" onclick="resetAllAttendance()">Reset All to Present</button>
+        </div>
+      </h2>
+      <div class="summary-bar" id="attendanceSummaryBar"></div>
+      <div style="overflow-x:auto; max-height:540px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Teacher Name</th>
+              <th>Designation</th>
+              <th>Max Limit / Rule</th>
+              <th>Attendance Status</th>
+              <th>Absent Periods (For Partial Leave)</th>
+              <th>Custom Quota (1st Half / 2nd Half)</th>
+            </tr>
+          </thead>
+          <tbody id="attendanceTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <h2>Present Teachers (Full Day)</h2>
+        <div id="presentListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div>
+      </div>
+      <div class="card">
+        <h2>Half-Day & Partial Present Teachers</h2>
+        <div id="halfPartialListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div>
+      </div>
+      <div class="card">
+        <h2>Full-Day Absent Teachers</h2>
+        <div id="absentListBox" style="font-size:0.85rem; max-height:220px; overflow-y:auto;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 3: GENERATED TIMETABLE & EXPORT -->
+  <div id="tab-timetable" class="tab-panel">
+    <div class="card">
+      <div class="form-row no-print" style="justify-content:space-between;">
+        <div style="display:flex; gap:0.6rem; flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="generateTimetable()">Generate / Re-Balance Timetable</button>
+          <button class="btn btn-success" onclick="exportToExcel()">Export Excel (.xlsx)</button>
+          <button class="btn btn-warn" onclick="exportToPDF()">Export PDF (.pdf)</button>
+          <button class="btn btn-outline" onclick="window.print()">Print Page</button>
+        </div>
+        <div id="timetableMeta" style="font-weight:700; color:var(--primary);"></div>
+      </div>
+
+      <div id="allocationStats" class="summary-bar"></div>
+
+      <h3 style="margin:0.8rem 0 0.4rem; color:#1e293b;">8-Period Class Set Substitution & Arrangement Chart</h3>
+      <p style="font-size:0.8rem; color:var(--muted); margin-top:0;">
+        <strong>Before Recess:</strong> Periods 1–4 &nbsp;|&nbsp; <strong>After Recess:</strong> Periods 5–8 &nbsp;|&nbsp;
+        <span class="match-tag">★ Class Teacher Match</span> indicates teacher teaches at least one class in the set.
+      </p>
+      <div style="overflow-x:auto;">
+        <table id="generatedTable">
+          <thead>
+            <tr>
+              <th>Set #</th>
+              <th>Class Set</th>
+              <th>Period 1</th>
+              <th>Period 2</th>
+              <th>Period 3</th>
+              <th class="recess-sep">Period 4 (Pre-Recess)</th>
+              <th>Period 5</th>
+              <th>Period 6</th>
+              <th>Period 7</th>
+              <th>Period 8</th>
+            </tr>
+          </thead>
+          <tbody id="generatedTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Teacher Workload & Half-Wise Balance Summary</h2>
+      <div style="overflow-x:auto; max-height:420px;">
+        <table id="workloadTable">
+          <thead>
+            <tr>
+              <th>Teacher Name</th>
+              <th>Designation</th>
+              <th>Status</th>
+              <th>1st Half (P1–P4)</th>
+              <th>2nd Half (P5–P8)</th>
+              <th>Total Assigned</th>
+              <th>Allowed Cap / Target</th>
+              <th>Assigned Classes & Periods</th>
+            </tr>
+          </thead>
+          <tbody id="workloadTableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- TAB 4: TEACHERS & EXCEL UPLOAD -->
+  <div id="tab-teachers" class="tab-panel">
+    <div class="grid-2">
+      <div class="card">
+        <h2>Upload Excel Timetable (<code>Tr_seperate</code> or <code>daywise</code>)</h2>
+        <p style="font-size:0.84rem; color:var(--muted);">
+          Your 57 teachers and 29 classes from <code>Timetable (1)2012.xlsx</code> are already saved in your browser. Upload a new Excel file only when you want to update or replace the master data.
+        </p>
+        <div class="form-row">
+          <input type="file" id="excelFileInput" accept=".xlsx,.xls">
+          <button class="btn btn-primary" onclick="handleExcelUpload()">Extract & Save Data</button>
+          <button class="btn btn-danger btn-sm" onclick="resetToDefaultData()">Restore Preloaded Excel Data</button>
+        </div>
+        <div id="uploadStatus" style="font-size:0.85rem; color:var(--accent); font-weight:600;"></div>
+      </div>
+
+      <div class="card">
+        <h2>Add Teacher Manually</h2>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Teacher Name</label>
+            <input type="text" id="manualTrName" placeholder="e.g., Sunita Sharma">
+          </div>
+          <div class="form-group">
+            <label>Designation</label>
+            <select id="manualTrDesig">
+              <option value="PGT">PGT</option>
+              <option value="TGT">TGT</option>
+              <option value="PRT">PRT</option>
+              <option value="LA">LA</option>
+              <option value="SET">SET</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Max Substitutions Allowed (blank = auto)</label>
+            <input type="number" id="manualTrMax" min="0" max="8" placeholder="Auto">
+          </div>
+          <button class="btn btn-success" onclick="addManualTeacher()">+ Add Teacher</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Saved Teachers Directory (<span id="teacherCountBadge">0</span>)</h2>
+      <div style="overflow-x:auto; max-height:480px;">
+        <table>
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>Teacher Name</th>
+              <th>Designation</th>
+              <th>Max Substitutions Allowed</th>
+              <th>Special Rule Applied</th>
+              <th>Classes Taught (from Timetable)</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody id="teachersDirectoryBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================================
+// PRELOADED DATA EXTRACTED FROM Timetable (1)2012.xlsx
+// ============================================================================
+const DEFAULT_CLASSES = [
+  "VI A","VI B","VI C","VI D",
+  "VII A","VII B","VII C",
+  "VIII A","VIII B","VIII C","VIII D",
+  "IX A","IX B","IX C","IX D",
+  "X A","X B","X C","X D",
+  "XI A","XI B","XI C","XI D","XI E",
+  "XII A","XII B","XII C","XII D","XII E"
+];
+
+const DEFAULT_TEACHERS = [
+  {name:"Vikram",designation:"PGT",maxSubs:null,classesTaught:["XI A","XII A","XII E"]},
+  {name:"Sunita",designation:"PGT",maxSubs:null,classesTaught:["XI B","XI E","XII B"]},
+  {name:"Sujata",designation:"PGT",maxSubs:null,classesTaught:["XI A","XII A","XII E"]},
+  {name:"Hemant",designation:"PGT",maxSubs:null,classesTaught:["XI B","XI E","XII B"]},
+  {name:"Dinesh E",designation:"PGT",maxSubs:null,classesTaught:["VII C","XI B","XI D","XII A","XII D"]},
+  {name:"Sushil",designation:"PGT",maxSubs:null,classesTaught:["IX A","XI A","XI C","XII B","XII C"]},
+  {name:"Usha",designation:"PGT",maxSubs:null,classesTaught:["VI D","VIII B","VIII D","XII E"]},
+  {name:"Anita H",designation:"PGT",maxSubs:null,classesTaught:["VIII A","XI A","XI B","XI C","XI D","XI E","XII A","XII C","XII D","XII E"]},
+  {name:"Arun",designation:"PGT",maxSubs:null,classesTaught:["XI A","XI B","XI C","XI D","XI E","XII A","XII B","XII C","XII D","XII E"]},
+  {name:"Yogesh",designation:"PGT",maxSubs:null,classesTaught:["VI D","XI A","XI B","XI E","XII A","XII B","XII E"]},
+  {name:"Kavita",designation:"PGT",maxSubs:null,classesTaught:["XI B","XI E","XII B"]},
+  {name:"Preeti Hooda",designation:"PGT",maxSubs:null,classesTaught:["XI A","XII A","XII E"]},
+  {name:"Santosh",designation:"PGT",maxSubs:null,classesTaught:["XI C","XI D","XII C","XII D"]},
+  {name:"Ajay",designation:"PGT",maxSubs:null,classesTaught:["XI C","XI D","XII C","XII D"]},
+  {name:"Pinki",designation:"PGT",maxSubs:null,classesTaught:["VI A","XI C","XII C"]},
+  {name:"Rajesh",designation:"PGT",maxSubs:null,classesTaught:["VII B","VIII C","XI D","XII D"]},
+  {name:"Amit",designation:"PGT",maxSubs:null,classesTaught:["IX A","IX B","XI D","XII A","XII B","XII D"]},
+  {name:"Priyanka",designation:"PGT",maxSubs:null,classesTaught:["VIII B","XI A","XI B","XI C","XI E","XII C"]},
+  {name:"Ramesh",designation:"TGT",maxSubs:null,classesTaught:["VI B","VII A","VII B","VIII B","X A"]},
+  {name:"Geeta",designation:"TGT",maxSubs:null,classesTaught:["VI C","VIII C","IX C","IX D","X B"]},
+  {name:"Neeti",designation:"TGT",maxSubs:null,classesTaught:["VI A","VI D","VII C","VIII D","X C"]},
+  {name:"Promilla",designation:"TGT",maxSubs:null,classesTaught:["VI C","VIII A","IX A","IX B"]},
+  {name:"Dinesh M",designation:"TGT",maxSubs:null,classesTaught:["VII C","VIII A","IX B","IX C","IX D"]},
+  {name:"Naveen m",designation:"TGT",maxSubs:null,classesTaught:["VII A","VIII B","VIII C
